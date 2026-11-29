@@ -8,3 +8,4 @@ coverage.out
 .env.*
 API.env
 .easycode/
+.github/workflows/
