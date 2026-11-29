@@ -1,0 +1,1712 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>EasyCodeAI</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#151a22; --panel2:#1b212b; --line:#252d3a;
+    --text:#e4eaf2; --dim:#8593a8; --accent:#5aa9ff; --ok:#3ecf8e;
+    --err:#ff6b6b; --warn:#f2c14e; --user:#233043;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+    display:flex;flex-direction:column;overflow:hidden}
+  header{display:flex;align-items:center;gap:12px;padding:10px 14px;
+    background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .brand{font-weight:650;letter-spacing:-.01em}
+  .brand small{color:var(--dim);font-weight:400;margin-left:6px;font-size:12px}
+  .grow{flex:1}
+  select,input,button{font:inherit;color:var(--text);background:var(--panel2);
+    border:1px solid var(--line);border-radius:8px;padding:6px 10px;outline:none}
+  select:focus,input:focus{border-color:var(--accent)}
+  button{cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#07101c;font-weight:600}
+  button.primary:disabled{opacity:.45;cursor:not-allowed}
+  main{flex:1;display:flex;min-height:0}
+  #list{width:250px;border-right:1px solid var(--line);background:var(--panel);
+    overflow-y:auto;flex-shrink:0}
+  #list .item{padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+  #list .item:hover{background:var(--panel2)}
+  #list .item.active{background:var(--user);box-shadow:inset 3px 0 0 var(--accent)}
+  #list .who{font-size:12px;color:var(--dim);display:flex;justify-content:space-between;gap:6px}
+  #list .what{font-size:13px;margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;
+    -webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:99px;flex-shrink:0;margin-top:5px}
+  .dot.running{background:var(--warn);animation:pulse 1.1s infinite}
+  .dot.done{background:var(--ok)} .dot.error{background:var(--err)} .dot.cancelled{background:#7d8a9c}
+  @keyframes pulse{50%{opacity:.25}}
+  #chat{flex:1;display:flex;flex-direction:column;min-width:0}
+  #log{flex:1;overflow-y:auto;padding:18px 20px 8px}
+  .msg{max-width:min(880px,100%);margin:0 auto 16px}
+  .msg .head{font-size:12px;color:var(--dim);margin-bottom:4px;display:flex;gap:8px;align-items:center}
+  .msg .body{white-space:pre-wrap;word-break:break-word}
+  .msg.user .body{background:var(--user);border:1px solid #2c3b52;border-radius:12px;padding:10px 13px}
+  .msg.agent .body{padding:2px 0}
+  .msg.agent .body code{background:#0a0d12;border:1px solid var(--line);border-radius:5px;
+    padding:1px 5px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+  .msg.agent .body pre{background:#0a0d12;border:1px solid var(--line);border-radius:9px;
+    padding:11px 13px;overflow-x:auto;margin:8px 0}
+  .msg.agent .body pre code{background:none;border:0;padding:0}
+  .err{color:var(--err)}
+  #composer{border-top:1px solid var(--line);background:var(--panel);padding:10px 14px}
+  #composer .row{display:flex;gap:9px;max-width:min(920px,100%);margin:0 auto}
+  #prompt{flex:1;resize:none;min-height:44px;max-height:190px;padding:10px 12px;
+    border-radius:10px;background:var(--panel2);border:1px solid var(--line);color:var(--text)}
+  #hint{max-width:min(920px,100%);margin:6px auto 0;font-size:12px;color:var(--dim);
+    display:flex;justify-content:space-between;gap:12px}
+  .banner{max-width:min(920px,100%);margin:0 auto 14px;padding:9px 12px;border-radius:9px;
+    background:#2a2114;border:1px solid #4a3a18;color:#e8cf9a;font-size:13px}
+  .banner.bad{background:#2a1616;border-color:#4d2020;color:#ffb4b4}
+  .empty{color:var(--dim);text-align:center;margin-top:16vh;font-size:14px;line-height:2}
+  .spin{display:inline-block;width:13px;height:13px;border:2px solid var(--line);
+    border-top-color:var(--accent);border-radius:99px;animation:sp .8s linear infinite;vertical-align:-2px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  /* ── sign-in ─────────────────────────────────────────────────────────── */
+  #auth{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;
+    justify-content:center;padding:20px;z-index:20;overflow-y:auto}
+  #auth .card{width:100%;max-width:400px;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;padding:26px 24px}
+  #auth h1{font-size:19px;margin:0 0 4px;letter-spacing:-.02em}
+  #auth .lede{color:var(--dim);font-size:13px;margin:0 0 20px;line-height:1.7}
+  #auth label{display:block;font-size:12px;color:var(--dim);margin:14px 0 5px}
+  #auth input{width:100%;padding:10px 12px;border-radius:9px;background:var(--panel2);
+    border:1px solid var(--line);color:var(--text);font-size:15px}
+  #auth input:focus{border-color:var(--accent);outline:none}
+  #auth button{width:100%;margin-top:20px;padding:11px;border-radius:9px;font-weight:650}
+  #auth .switch{margin-top:16px;font-size:13px;color:var(--dim);text-align:center}
+  #auth .switch a{color:var(--accent);cursor:pointer;text-decoration:none}
+  #authmsg{margin-top:14px;font-size:13px;line-height:1.6;min-height:20px}
+  #authmsg.err{color:var(--err)} #authmsg.ok{color:var(--ok)} #authmsg.wait{color:var(--warn)}
+  .badge{background:var(--err);color:#fff;font-size:11px;font-weight:700;border-radius:99px;
+    padding:1px 6px;margin-left:4px}
+  /* ── admin ───────────────────────────────────────────────────────────── */
+  #admin{position:fixed;inset:0;background:rgba(6,9,13,.72);display:none;
+    align-items:center;justify-content:center;padding:18px;z-index:15}
+  #admin.open{display:flex}
+  #admin .panel{width:100%;max-width:640px;max-height:86vh;overflow-y:auto;background:var(--panel);
+    border:1px solid var(--line);border-radius:14px}
+  #admin .head{display:flex;align-items:center;gap:10px;padding:15px 18px;
+    border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
+  #admin h2{font-size:15px;margin:0}
+  .user{display:flex;align-items:center;gap:10px;padding:11px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .user .who{flex:1;min-width:120px}
+  .user .name{font-weight:600;font-size:14px}
+  .user .sub{font-size:12px;color:var(--dim);margin-top:2px}
+  .tag{font-size:11px;font-weight:600;padding:2px 7px;border-radius:99px;border:1px solid}
+  .tag.admin{color:#c9a3ff;border-color:#5b3f8f;background:#2a2040}
+  .tag.pending{color:var(--warn);border-color:#4a3a18;background:#2a2114}
+  .tag.approved{color:var(--ok);border-color:#1e543c;background:#12241c}
+  .tag.rejected{color:var(--err);border-color:#4d2020;background:#2a1616}
+  .user button{font-size:12px;padding:4px 9px;border-radius:7px}
+  .user button.danger{color:var(--err);border-color:#4d2020}
+  /* ── settings strip ──────────────────────────────────────────────────── */
+  .ctl{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--dim)}
+  .ctl select{padding:4px 8px;font-size:12.5px;border-radius:7px}
+  #modelsrc{font-style:normal;font-size:10.5px;letter-spacing:.02em;padding:1px 5px;border-radius:5px;
+    border:1px solid var(--line);color:var(--dim);cursor:help}
+  #modelsrc.ok{color:var(--ok);border-color:rgba(46,160,67,.45)}
+  #modelsrc.warn{color:#e3b341;border-color:rgba(227,179,65,.45)}
+  .mode{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .mode button{border:0;border-radius:0;background:transparent;padding:5px 10px;font-size:12.5px;color:var(--dim)}
+  .mode button.on{background:var(--accent);color:#07101c;font-weight:650}
+  /* ── project manager ─────────────────────────────────────────────────── */
+  #proj{position:fixed;inset:0;background:rgba(6,9,13,.72);display:none;
+    align-items:center;justify-content:center;padding:18px;z-index:19}
+  #proj.open{display:flex}
+  #proj .panel{width:100%;max-width:680px;max-height:88vh;display:flex;flex-direction:column;
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;
+    box-shadow:0 18px 60px #000a}
+  #proj .head{display:flex;align-items:center;gap:10px;padding:15px 18px;border-bottom:1px solid var(--line)}
+  #proj h2{font-size:15px;margin:0}
+  #proj .body{overflow-y:auto}
+  .prow{display:flex;gap:10px;align-items:flex-start;padding:11px 18px;border-bottom:1px solid var(--line)}
+  .prow.cur{background:#16202e}
+  .prow .info{flex:1;min-width:0}
+  .prow .nm{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:7px}
+  .prow .nm .cur-tag{font-size:10px;font-weight:700;color:#07101c;background:var(--accent);
+    padding:1px 6px;border-radius:99px}
+  .prow .pth{font-size:11.5px;color:var(--dim);margin-top:3px;word-break:break-all;
+    font-family:ui-monospace,monospace}
+  .prow .meta{font-size:11.5px;color:var(--dim);margin-top:4px;display:flex;gap:10px;flex-wrap:wrap}
+  .prow .meta b{color:#9fb0c7;font-weight:600}
+  .prow .acts{display:flex;gap:5px;flex-shrink:0}
+  .prow button{font-size:12px;padding:4px 9px;border-radius:7px}
+  .prow button.danger{color:var(--err);border-color:#4d2020}
+  .prow.missing .nm{color:var(--err)}
+  #proj .add{padding:13px 18px;border-top:1px solid var(--line);background:var(--panel2)}
+  #proj .add .lbl{font-size:12px;color:var(--dim);margin-bottom:7px}
+  #proj .add .line{display:flex;gap:7px;flex-wrap:wrap}
+  #proj .add input{flex:1;min-width:180px;padding:7px 10px;border-radius:8px;background:#0d131b;
+    border:1px solid var(--line);color:var(--text);font:inherit;font-size:13px}
+  #proj .add input.small{flex:0 0 150px;min-width:110px}
+  #proj .err{color:var(--err);font-size:12px;padding:8px 18px}
+  /* ── settings dialog ─────────────────────────────────────────────────── */
+
+  #sbx{position:fixed;inset:0;background:rgba(6,9,13,.72);display:none;
+    align-items:center;justify-content:center;padding:18px;z-index:19}
+  #sbx.open{display:flex}
+  #sbx .panel{width:100%;max-width:680px;max-height:88vh;display:flex;flex-direction:column;
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;
+    box-shadow:0 18px 60px #000a}
+  #sbx .head{display:flex;align-items:center;gap:10px;padding:15px 18px;
+    border-bottom:1px solid var(--line);flex:none}
+  #sbx h2{font-size:15px;margin:0}
+  #sbx .body{padding:6px 18px;overflow-y:auto;flex:1;min-height:0}
+  #sbx .add{padding:13px 18px;border-top:1px solid var(--line);background:var(--panel2);flex:none}
+  #sbx .lbl{font-size:12px;color:var(--dim);margin-bottom:8px;font-weight:600}
+  #sbx .line{display:flex;gap:8px;align-items:center}
+  #sbx .sect{padding:12px 18px;border-top:1px solid var(--line);flex:none;
+    max-height:190px;overflow-y:auto}
+  #sbx .sect h3{margin:0 0 9px;font-size:12px;color:var(--dim);font-weight:600;
+    text-transform:uppercase;letter-spacing:.05em}
+  #sbx .pre{margin:8px 0 0;padding:9px 11px;background:#0a0d12;border:1px solid var(--line);
+    border-radius:8px;font:12.5px ui-monospace,Menlo,monospace;white-space:pre-wrap;
+    max-height:180px;overflow:auto;color:var(--text)}
+  #sbx .sbrow{display:flex;align-items:center;gap:9px;padding:9px 0;
+    border-bottom:1px solid var(--line);cursor:pointer;font-size:13.5px}
+  #sbx .sbrow:last-child{border-bottom:0}
+  #sbx .sbrow:hover{background:#151b24}
+  #sbx .sbrow.cur{color:#3ecf8e}
+  #sbx .sbdot{width:7px;height:7px;border-radius:99px;background:#4b5563;flex:none}
+  #sbx .sbdot.live{background:#3ecf8e}
+  #sbx .sbmeta{color:var(--dim);font-size:12.5px;white-space:nowrap}
+  #sbx .mcprow{padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+  #sbx .mcprow:last-child{border-bottom:0}
+  #sbx .mcprow small{color:var(--dim);font-size:12px}
+  #sbx .mcptools{color:var(--dim);font-size:12px;margin-top:2px}
+  #cfg{position:fixed;inset:0;background:rgba(6,9,13,.72);display:none;
+    align-items:center;justify-content:center;padding:18px;z-index:19}
+  #cfg.open{display:flex}
+  #cfg .panel{width:100%;max-width:620px;max-height:88vh;overflow-y:auto;background:var(--panel);
+    border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 60px #000a}
+  #cfg .head{display:flex;align-items:center;gap:10px;padding:15px 18px;border-bottom:1px solid var(--line)}
+  #cfg h2{font-size:15px;margin:0}
+  #cfg .pre{margin:8px 0 0;padding:9px 11px;background:#0a0d12;border:1px solid var(--line);
+    border-radius:8px;font:12.5px ui-monospace,Menlo,monospace;white-space:pre-wrap;
+    max-height:220px;overflow:auto;color:var(--text)}
+  .sbrow{display:flex;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer}
+  .sbrow:hover{background:#151b24}
+  .sbrow.on{color:#3ecf8e}
+  .sbdot{width:7px;height:7px;border-radius:99px;background:#4b5563;flex:none}
+  .sbdot.live{background:#3ecf8e}
+  .sbmeta{color:var(--dim);font-size:12.5px}
+  .sect{padding:13px 18px;border-bottom:1px solid var(--line)}
+  #cfg .sect:last-child{border-bottom:0}
+  #cfg .sect h3{margin:0 0 9px;font-size:12px;color:var(--dim);font-weight:600;
+    text-transform:uppercase;letter-spacing:.04em}
+  #tool{position:fixed;inset:0;background:rgba(6,9,13,.72);display:none;
+    align-items:center;justify-content:center;padding:18px;z-index:16}
+  #tool.open{display:flex}
+  #tool .panel{width:100%;max-width:600px;max-height:88vh;overflow-y:auto;background:var(--panel);
+    border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 60px #000a}
+  #tool .head{display:flex;align-items:center;gap:10px;padding:15px 18px;border-bottom:1px solid var(--line)}
+  #tool h2{font-size:15px;margin:0}
+  #tool .cmd{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid var(--line)}
+  #tool .cmd:last-child{border-bottom:0}
+  #tool .cmd .txt{flex:1;font-size:13.5px;color:var(--text)}
+  #tool .cmd code{font-family:var(--mono,ui-monospace,monospace);font-size:11.5px;color:var(--dim);
+    background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:1px 5px;margin-left:4px}
+  #tool .cmd small{display:block;color:var(--dim);font-size:12px;margin-top:3px}
+  #tool .cmd .note{display:block;font-size:12px;margin-top:5px;color:var(--dim);white-space:pre-wrap}
+  #tool .cmd .note.ok{color:var(--ok)}
+  #tool .cmd .note.bad{color:var(--err)}
+  .perm{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:13px}
+  .perm .txt{flex:1}
+  .perm .txt small{display:block;color:var(--dim);font-size:11.5px;margin-top:2px}
+  .sw{width:38px;height:21px;border-radius:99px;background:#2b3442;border:1px solid var(--line);
+    position:relative;cursor:pointer;flex-shrink:0;transition:background .15s}
+  .sw::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;
+    background:#8b98a8;transition:transform .15s,background .15s}
+  .sw.on{background:#1f4d33;border-color:#2e7a4f}
+  .sw.on::after{transform:translateX(17px);background:var(--ok)}
+  .trow{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:13px}
+  .trow label{flex:1}
+  .trow label small{display:block;color:var(--dim);font-size:11.5px;margin-top:2px}
+  .trow input{width:88px;padding:5px 8px;border-radius:7px;background:#0d131b;
+    border:1px solid var(--line);color:var(--text);font:inherit;font-size:13px;text-align:right}
+  .trow span{color:var(--dim);font-size:12px}
+  #cfg .kv{font-size:12.5px;line-height:1.9;color:var(--dim)}
+  #cfg .kv b{color:var(--text);font-weight:600}
+  #cfg .kv code{font-family:ui-monospace,monospace;font-size:11.5px;color:#9fb0c7}
+  /* ── plan panel ──────────────────────────────────────────────────────── */
+  #plan{width:290px;border-left:1px solid var(--line);background:var(--panel);
+    display:none;flex-direction:column;flex-shrink:0}
+  #plan.on{display:flex}
+  #plan .head{padding:11px 14px;border-bottom:1px solid var(--line);font-size:13px;
+    font-weight:600;display:flex;align-items:center;gap:8px}
+  #plan .steps{overflow-y:auto;padding:8px 0}
+  .step{display:flex;gap:9px;padding:8px 14px;font-size:13px;line-height:1.55;align-items:flex-start}
+  .step .box{flex-shrink:0;width:15px;height:15px;border:1.5px solid #3a4557;border-radius:4px;
+    margin-top:2px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#07101c}
+  .step.done .box{background:var(--ok);border-color:var(--ok)}
+  .step.done .t{color:var(--dim);text-decoration:line-through}
+  .step .note{display:block;color:var(--dim);font-size:11.5px;margin-top:3px}
+  .progress{height:3px;background:var(--line)}
+  .progress i{display:block;height:100%;background:var(--ok);width:0;transition:width .3s}
+  /* ── ask dialog ──────────────────────────────────────────────────────── */
+  #ask{position:fixed;inset:0;background:rgba(6,9,13,.72);display:none;align-items:center;
+    justify-content:center;padding:18px;z-index:18}
+  #ask.open{display:flex}
+  #ask .panel{width:100%;max-width:480px;background:var(--panel);border:1px solid #35507a;
+    border-radius:14px;overflow:hidden;box-shadow:0 18px 60px #000a}
+  #ask .top{padding:14px 18px 10px;font-size:12px;color:var(--accent);font-weight:600}
+  #ask .q{padding:0 18px 6px;font-size:15.5px;line-height:1.6}
+  #ask .opts{padding:10px 14px 4px;display:flex;flex-direction:column;gap:7px}
+  #ask .opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);
+    border-radius:9px;background:var(--panel2);cursor:pointer;font-size:14px;line-height:1.5}
+  #ask .opt:hover{border-color:var(--accent)}
+  #ask .opt.sel{border-color:var(--accent);background:#1d2a3d}
+  #ask .opt .k{color:var(--dim);font-size:12px;flex-shrink:0;width:16px}
+  #ask .opt .n{display:block;color:var(--dim);font-size:12px;margin-top:2px}
+  #ask .other{padding:8px 14px 0}
+  #ask textarea{width:100%;min-height:52px;padding:9px 11px;border-radius:9px;background:var(--panel2);
+    border:1px solid var(--line);color:var(--text);font:inherit;resize:vertical}
+  #ask .foot{display:flex;gap:8px;justify-content:flex-end;padding:12px 14px 14px}
+  .planlink{font-size:12px;color:var(--accent);cursor:pointer;margin-left:auto}
+  @media (max-width:1100px){
+    /* A tablet in portrait is 768-834px wide. Eleven header controls do not fit
+       at full size, and wrapping them pushed the chat area down by 50px. Shrink
+       the controls instead: the row stays one line and the layout below it does
+       not move. */
+    header{gap:7px;padding:8px 10px}
+    header .brand small{display:none}
+    header button{padding:6px 9px;font-size:12.5px}
+    header select{font-size:12.5px;padding:5px 7px;max-width:150px}
+    #model{max-width:130px}
+    #effort{max-width:88px}
+    #project{max-width:130px}
+  }
+  @media (max-width:900px){
+    #plan{position:fixed;right:0;top:54px;bottom:0;z-index:8;box-shadow:-8px 0 40px #000a;width:min(320px,88vw)}
+  }
+  @media (max-width:860px){
+    /* Portrait tablets are exactly 768-834px wide: the eleven header controls
+       do not fit even shrunk, so drop the least-used ones from the row rather
+       than let it wrap and shove the chat down. They stay reachable in the
+       account menu. */
+    #projbtn, #toolbtn{display:none}
+    header .brand{font-size:13px;white-space:nowrap}
+    header .brand small{display:none}
+    header button{padding:5px 7px;font-size:12px}
+    header{gap:5px;padding:7px 9px;flex-wrap:nowrap;overflow-x:auto}
+    #model{max-width:96px}
+    #project{max-width:92px}
+    #logout{display:none}
+  }
+  @media (max-width:720px){
+    #list{position:absolute;z-index:5;height:calc(100% - 54px);top:54px;left:0;
+      transform:translateX(-100%);transition:transform .18s;box-shadow:0 0 40px #000a}
+    #list.open{transform:none}
+    #log{padding:12px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <button id="menu" title="대화 목록" style="display:none">☰</button>
+  <div class="brand">EasyCodeAI <small>daemon</small></div>
+  <span id="conn" class="dot" title="연결 상태"></span>
+  <span class="grow"></span>
+  <div class="ctl"><span>모델</span><select id="model" title="모델"></select><i id="modelsrc" title=""></i></div>
+  <div class="ctl"><span>노력</span><select id="effort" title="분석 노력"></select></div>
+  <div class="mode" id="modes" title="AI 모드"></div>
+  <select id="project" title="프로젝트"></select>
+  <button id="projbtn" title="프로젝트 관리 (추가·삭제·이름변경)">프로젝트</button>
+  <button id="toolbtn" title="되돌리기·초기화·연결 확인">명령</button>
+  <button id="cfgbtn" title="권한·대기시간·설정 확인">설정</button>
+  <button id="sbxbtn" title="샌드박스 (휴대폰 등 다른 기기)">샌드박스</button>
+  <button id="newchat" title="새 대화">새 대화</button>
+  <button id="adminbtn" title="계정 관리" style="display:none">계정<span id="pendingbadge"></span></button>
+  <button id="logout" title="로그아웃">로그아웃</button>
+</header>
+
+<div id="auth">
+  <div class="card">
+    <h1 id="authtitle">EasyCodeAI</h1>
+    <p class="lede" id="authlede">계정으로 로그인하세요.</p>
+    <form id="authform" autocomplete="on">
+      <label for="authname">이름</label>
+      <input id="authname" name="username" autocomplete="username" required>
+      <label for="authpass">비밀번호</label>
+      <input id="authpass" name="password" type="password" autocomplete="current-password" required>
+      <div id="authpass2wrap" style="display:none">
+        <label for="authpass2">비밀번호 확인</label>
+        <input id="authpass2" name="password2" type="password" autocomplete="new-password">
+      </div>
+      <button type="submit" class="primary" id="authsubmit">로그인</button>
+    </form>
+    <div id="authmsg"></div>
+    <div class="switch" id="authswitch"></div>
+  </div>
+</div>
+
+<div id="proj"><div class="panel">
+  <div class="head"><h2>프로젝트</h2><span class="grow"></span>
+    <button id="projclose">닫기</button></div>
+  <div class="body" id="projlist"></div>
+  <div class="add">
+    <div class="lbl">새 프로젝트 만들기</div>
+    <div class="line">
+      <input id="projparent" placeholder="상위 폴더 (예: ~ )">
+      <input id="projname" class="small" placeholder="이름">
+      <button id="projcreate" class="primary">만들기</button>
+    </div>
+    <div class="lbl" style="margin-top:12px">이미 있는 폴더 추가</div>
+    <div class="line">
+      <input id="projpath" placeholder="폴더 경로 (예: ~/RacingGame)">
+      <button id="projadd">추가</button>
+    </div>
+    <div class="err" id="projerr" style="display:none;padding:8px 0 0"></div>
+  </div>
+</div></div>
+
+<div id="tool"><div class="panel">
+  <div class="head"><h2>터미널 명령</h2><span class="grow"></span>
+    <button id="toolclose">닫기</button></div>
+  <div class="body">
+    <div class="cmd">
+      <div class="txt">되돌리기 <code>/undo</code>
+        <small>AI가 마지막으로 고친 파일을 이전 내용으로 되돌립니다. 파일이 새로 생긴 것이면 지웁니다.</small>
+        <span class="note" id="undonote"></span></div>
+      <button id="undobtn">되돌리기</button>
+      <button id="redobtn">복구</button>
+    </div>
+    <div class="cmd">
+      <div class="txt">프로젝트 초기화 <code>/init</code>
+        <small>설정 파일과 대화 폴더를 만들고 프로젝트 구조를 살펴봅니다.</small>
+        <span class="note" id="initnote"></span></div>
+      <button id="initbtn">실행</button>
+    </div>
+    <div class="cmd">
+      <div class="txt">연결 확인 <code>/connect</code>
+        <small>API에 닿는지, 키가 통하는지, 모델 목록이 오는지 확인합니다.</small>
+        <span class="note" id="connectnote"></span></div>
+      <button id="connectbtn">확인</button>
+    </div>
+    <div class="cmd">
+      <div class="txt">열린 포트 <code>/ports</code>
+        <small>에이전트가 띄운 웹 앱 서버.</small>
+        <span class="note" id="portsnote"></span></div>
+      <button id="portsbtn">보기</button>
+    </div>
+  </div>
+</div></div>
+
+<div id="cfg"><div class="panel">
+  <div class="head"><h2>설정</h2><span class="grow"></span>
+    <button id="cfgclose">닫기</button></div>
+  <div class="sect">
+    <h3>권한</h3>
+    <div id="perms"></div>
+  </div>
+  <div class="sect">
+    <h3>대기 시간 (초) · 0 은 제한 없음</h3>
+    <div id="timeouts"></div>
+    <div style="margin-top:9px"><button id="tdefault">기본값으로</button></div>
+  </div>
+  <div class="sect">
+    <h3>지금 쓰는 설정</h3>
+    <div class="kv" id="cfgkv"></div>
+  </div>
+</div></div>
+
+<div id="sbx"><div class="panel">
+  <div class="head"><h2>샌드박스</h2><span class="grow"></span>
+    <button id="sbxclose">닫기</button></div>
+  <div class="body" id="sbxlist"></div>
+  <div class="add">
+    <div class="lbl">기기 연결</div>
+    <div class="line">
+      <input id="sbxhost" placeholder="주소 또는 IP" style="flex:1">
+      <input id="sbxport" placeholder="포트" value="22" style="max-width:80px">
+      <input id="sbxuser" placeholder="사용자" style="max-width:110px">
+      <button class="primary" id="sbxconnect">연결</button>
+    </div>
+    <div class="line" style="margin-top:6px">
+      <button id="sbxdiscover">내 네트워크에서 찾기</button>
+    </div>
+  </div>
+  <div class="add">
+    <div class="lbl">선택한 기기에서 실행</div>
+    <div class="line">
+      <input id="sbxcmd" placeholder="예: df -h /data; free -m; uname -m" style="flex:1">
+      <button class="primary" id="sbxrun">실행</button>
+    </div>
+    <pre id="sbxout" class="pre" hidden></pre>
+  </div>
+  <div class="sect"><h3>MCP 도구</h3><div id="sbxmcp"></div></div>
+  <div class="sect"><h3>스킬</h3><div id="sbxskills"></div></div>
+</div></div>
+
+<div id="admin"><div class="panel">
+  <div class="head"><h2>계정 관리</h2><span class="grow"></span>
+    <button onclick="document.getElementById('admin').classList.remove('open')">닫기</button></div>
+  <div id="userlist"></div>
+</div></div>
+
+<div id="ask"><div class="panel">
+  <div class="top">확인이 필요합니다</div>
+  <div class="q" id="askq"></div>
+  <div class="opts" id="askopts"></div>
+  <div class="other"><textarea id="askother" placeholder="없으면 직접 입력하세요"></textarea></div>
+  <div class="foot"><button id="askskip">건너뛰기</button><button class="primary" id="asksend">답변</button></div>
+</div></div>
+
+<main>
+  <aside id="list"></aside>
+  <section id="chat">
+    <div id="log"></div>
+    <div id="composer">
+      <div class="row">
+        <textarea id="prompt" placeholder="무엇을 만들까요?  (Enter 전송 · Shift+Enter 줄바꿈)"></textarea>
+        <button id="send" class="primary">보내기</button>
+        <button id="stop" title="중지" style="display:none">중지</button>
+      </div>
+      <div id="hint"><span id="status"></span><span id="tokenhint"></span></div>
+    </div>
+  </section>
+  <aside id="plan">
+    <div class="head"><span>계획</span><span id="planprogress" style="color:var(--dim);font-size:12px"></span>
+      <span class="planlink" id="planhide">접기</span></div>
+    <div class="progress"><i id="planbar"></i></div>
+    <div class="steps" id="plansteps"></div>
+  </aside>
+</main>
+
+<script>
+// No frameworks, no CDN: this page is served by the daemon on the same origin
+// as the API, and it has to work on a phone browser over a slow link.
+const $ = (id) => document.getElementById(id);
+const state = {
+  jobs: [], current: null, source: null, project: "", user: null,
+  settings: null, plan: [], planJob: null, ask: null,
+  projects: [], home: "", config: null,
+};
+
+// The session is an HttpOnly cookie: this page never reads or stores a secret,
+// so a script injected here cannot steal one.
+function api(path, opts = {}) {
+  const headers = Object.assign({}, opts.headers || {});
+  if (opts.body) headers["Content-Type"] = "application/json";
+  return fetch(path, Object.assign({}, opts, { headers, credentials: "same-origin" })).then(async (r) => {
+    if (r.status === 401) { showAuth(); throw new Error("로그인이 필요합니다"); }
+    const text = await r.text();
+    let data; try { data = JSON.parse(text); } catch { data = { text }; }
+    if (!r.ok) throw new Error((data && (data.error || data.text)) || ("HTTP " + r.status));
+    return data;
+  });
+}
+
+function setConn(cls) { $("conn").className = "dot " + cls; }
+
+// ── sign-in, sign-up, approval ─────────────────────────────────────────────
+let authMode = "login";   // login | register | setup
+
+function showAuth(mode) {
+  if (mode) authMode = mode;
+  $("auth").style.display = "flex";
+  if (state.source) { state.source.close(); state.source = null; }
+  $("authpass").value = ""; $("authpass2").value = "";
+  const isRegister = authMode === "register" || authMode === "setup";
+  $("authtitle").textContent = authMode === "setup" ? "관리자 계정 만들기" :
+    authMode === "register" ? "계정 만들기" : "EasyCodeAI";
+  $("authlede").textContent = authMode === "setup"
+    ? "이 서버에는 아직 계정이 없습니다. 지금 만드는 계정이 관리자가 됩니다."
+    : authMode === "register"
+    ? "가입 후 관리자가 승인해야 로그인할 수 있습니다."
+    : "계정으로 로그인하세요.";
+  $("authpass2wrap").style.display = isRegister ? "" : "none";
+  $("authpass").autocomplete = isRegister ? "new-password" : "current-password";
+  $("authsubmit").textContent = isRegister ? (authMode === "setup" ? "관리자 계정 만들기" : "가입하기") : "로그인";
+  $("authswitch").innerHTML = authMode === "setup" ? "" :
+    authMode === "register"
+      ? '이미 계정이 있나요? <a id="tosignin">로그인</a>'
+      : '계정이 없나요? <a id="tosignup">계정 만들기</a>';
+  const toSignin = $("tosignin"), toSignup = $("tosignup");
+  if (toSignin) toSignin.onclick = () => { $("authmsg").textContent = ""; showAuth("login"); };
+  if (toSignup) toSignup.onclick = () => { $("authmsg").textContent = ""; showAuth("register"); };
+  $("authname").focus();
+}
+
+function hideAuth() { $("auth").style.display = "none"; }
+function setAuthMsg(text, kind) { const el = $("authmsg"); el.textContent = text; el.className = kind || ""; }
+
+$("authform").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("authname").value.trim();
+  const pass = $("authpass").value;
+  const isRegister = authMode === "register" || authMode === "setup";
+  setAuthMsg("");
+  if (isRegister && $("authpass").value !== $("authpass2").value) {
+    setAuthMsg("비밀번호가 서로 다릅니다", "err");
+    return;
+  }
+  const path = isRegister ? "/api/auth/register" : "/api/auth/login";
+  const btn = $("authsubmit"); btn.disabled = true;
+  try {
+    const res = await fetch(path, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      credentials: "same-origin", body: JSON.stringify({ name, password: pass }),
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      setAuthMsg(text.trim() || ("HTTP " + res.status), "err");
+      return;
+    }
+    let data = {}; try { data = JSON.parse(text); } catch {}
+    if (isRegister && !data.first_account) {
+      // Registration is not entrance: say so plainly instead of pretending.
+      setAuthMsg(data.message || "가입했습니다. 관리자 승인을 기다리세요.", "wait");
+      showAuth("login");
+      $("authmsg").textContent = data.message || "가입했습니다. 관리자 승인을 기다리세요.";
+      $("authmsg").className = "wait";
+      return;
+    }
+    await boot();
+  } catch (err) {
+    setAuthMsg("서버에 연결하지 못했습니다: " + err.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+async function checkSession() {
+  try {
+    const res = await fetch("/api/auth/session", { credentials: "same-origin" });
+    const d = await res.json();
+    if (d.authenticated) {
+      state.user = d.user;
+      hideAuth();
+      $("adminbtn").style.display = d.user.role === "admin" ? "" : "none";
+      $("pendingbadge").innerHTML = d.pending ? '<span class="badge">' + d.pending + "</span>" : "";
+      return true;
+    }
+    showAuth(d.setup_required ? "setup" : "login");
+    return false;
+  } catch {
+    showAuth("login");
+    return false;
+  }
+}
+
+$("logout").onclick = async () => {
+  await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => {});
+  state.user = null; state.jobs = []; state.current = null;
+  clearLog(); renderJobs();
+  showAuth("login");
+};
+
+// ── administration ─────────────────────────────────────────────────────────
+async function openAdmin() {
+  $("admin").classList.add("open");
+  await refreshBadge();
+  await renderUsers();
+}
+
+async function renderUsers() {
+  const box = $("userlist");
+  box.innerHTML = '<div style="padding:16px 18px;color:var(--dim)">불러오는 중…</div>';
+  try {
+    const d = await api("/api/users");
+    const users = d.users || [];
+    box.innerHTML = "";
+    const pend = users.filter((u) => u.status === "pending");
+    if (pend.length) {
+      const head = document.createElement("div");
+      head.style.cssText = "padding:10px 18px;font-size:12px;color:var(--warn);background:#221a10";
+      head.textContent = pend.length + "명이 승인을 기다리고 있습니다";
+      box.appendChild(head);
+    }
+    for (const u of users) {
+      const row = document.createElement("div");
+      row.className = "user";
+      const since = new Date(u.created).toLocaleDateString("ko-KR");
+      row.innerHTML =
+        '<div class="who"><div class="name">' + escapeHTML(u.name) +
+        (u.name === d.you ? ' <span style="color:var(--dim);font-size:12px">(나)</span>' : "") +
+        '</div><div class="sub">' + since + ' 가입</div></div>' +
+        '<span class="tag ' + (u.role === "admin" ? "admin" : u.status) + '">' +
+        (u.role === "admin" ? "관리자" : u.status === "pending" ? "대기" :
+         u.status === "approved" ? "승인됨" : "거절됨") + "</span>";
+      const addBtn = (label, action, cls) => {
+        const b = document.createElement("button");
+        b.textContent = label;
+        if (cls) b.className = cls;
+        b.onclick = async () => {
+          try {
+            await api("/api/users", { method: "POST", body: JSON.stringify({ name: u.name, action }) });
+            await renderUsers();
+            await refreshBadge();
+          } catch (e) { alert(e.message); }
+        };
+        row.appendChild(b);
+      };
+      if (u.status === "pending") { addBtn("승인", "approve"); addBtn("거절", "reject", "danger"); }
+      if (u.status === "rejected") addBtn("다시 승인", "approve");
+      if (u.status === "approved" && u.name !== d.you) {
+        if (u.role === "admin") addBtn("관리자 해제", "demote"); else addBtn("관리자로", "promote");
+      }
+      if (u.name !== d.you) addBtn("삭제", "remove", "danger");
+      box.appendChild(row);
+    }
+  } catch (e) {
+    box.innerHTML = '<div style="padding:16px 18px;color:var(--err)">' + escapeHTML(e.message) + "</div>";
+  }
+}
+
+async function refreshBadge() {
+  try {
+    const d = await api("/api/auth/session").catch(() => null);
+    if (d && d.pending) $("pendingbadge").innerHTML = '<span class="badge">' + d.pending + "</span>";
+    else $("pendingbadge").innerHTML = "";
+  } catch {}
+}
+
+$("adminbtn").onclick = openAdmin;
+
+// ── rendering ───────────────────────────────────────────────────────────────
+function escapeHTML(s) {
+  // undefined/null must not throw: a field the server did not send is common
+  // (an unreachable sandbox has no arch, a pending job has no path yet).
+  return String(s ?? "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+// Tiny formatter: fenced code blocks, inline code, bold. Anything else stays
+// literal, because an answer about shell syntax must not be mangled.
+function format(text) {
+  // The agent writes its round counter for a TTY; in a chat it is noise.
+  text = text.replace(/^\[EasyCodeAI · round \d+\/\d+\]\n?/gm, "");
+  const parts = text.split(/```/);
+  return parts.map((chunk, i) => {
+    if (i % 2 === 1) {
+      const body = chunk.replace(/^[a-zA-Z0-9_+-]*\n/, "");
+      return "<pre><code>" + escapeHTML(body) + "</code></pre>";
+    }
+    return escapeHTML(chunk)
+      .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  }).join("");
+}
+
+function now() {
+  const d = new Date();
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+
+function addMessage(role, text, opts = {}) {
+  const log = $("log");
+  const empty = log.querySelector(".empty");
+  if (empty) empty.remove();
+  const wrap = document.createElement("div");
+  wrap.className = "msg " + role;
+  wrap.innerHTML = '<div class="head"></div><div class="body"></div>';
+  const head = wrap.querySelector(".head");
+  head.textContent = (role === "user" ? "나" : "EasyCodeAI") + " · " + now();
+  if (opts.spinner) {
+    const sp = document.createElement("span");
+    sp.className = "spin"; head.appendChild(sp);
+  }
+  wrap.querySelector(".body").innerHTML = format(text);
+  log.appendChild(wrap);
+  log.scrollTop = log.scrollHeight;
+  return wrap;
+}
+
+function clearLog() { $("log").innerHTML = ""; }
+
+function showEmpty() {
+  $("log").innerHTML = '<div class="empty">무엇을 만들까요?<br>' +
+    '<span style="font-size:13px">작업은 서버에서 돌아갑니다. 창을 닫아도 계속 진행되고,<br>' +
+    '다시 열면 그동안의 답변이 그대로 있습니다.</span></div>';
+}
+
+// ── jobs ────────────────────────────────────────────────────────────────────
+function phaseDot(p) {
+  const cls = p === "running" ? "running" : p === "done" ? "done" :
+              p === "partial" ? "done" : p === "error" ? "error" : "cancelled";
+  return '<span class="dot ' + cls + '"></span>';
+}
+
+function renderJobs() {
+  const list = $("list");
+  list.innerHTML = "";
+  if (!state.jobs.length) {
+    list.innerHTML = '<div style="padding:14px;color:var(--dim);font-size:13px">아직 대화가 없습니다.</div>';
+    return;
+  }
+  for (const j of state.jobs) {
+    const item = document.createElement("div");
+    item.className = "item" + (state.current === j.id ? " active" : "");
+    const label = j.phase === "running" ? "진행 중" :
+                  j.phase === "done" ? "완료" : j.phase === "partial" ? "계속 가능" :
+                  j.phase === "error" ? "오류" : "중지됨";
+    item.innerHTML = '<div class="who"><span>' + label + ' · ' + new Date(j.started).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) +
+      '</span>' + phaseDot(j.phase) + '</div><div class="what">' +
+      escapeHTML(j.prompt || "(이어서)") + '</div>';
+    item.onclick = () => openJob(j.id);
+    list.appendChild(item);
+  }
+}
+
+async function loadJobs() {
+  try {
+    const data = await api("/api/jobs");
+    state.jobs = data.jobs || [];
+    renderJobs();
+    setConn("done");
+    const running = state.jobs.find((j) => j.phase === "running");
+    if (running && !state.current) { openJob(running.id); }
+  } catch (e) {
+    setConn("error");
+    $("status").innerHTML = '<span class="err">서버에 연결하지 못했습니다: ' + escapeHTML(e.message) + "</span>";
+  }
+}
+
+// openJob rebuilds the transcript from the server, so a reload loses nothing.
+async function openJob(id) {
+  if (state.source) { state.source.close(); state.source = null; }
+  state.current = id;
+  renderJobs();
+  clearLog();
+  const data = await api("/api/jobs/" + id);
+  const job = data.job, events = data.events || [];
+  if (job.prompt) addMessage("user", job.prompt);
+  let answer = "";
+  for (const e of events) {
+    if (e.kind === "output" || e.kind === "answer") answer += e.text || "";
+  }
+  // Older jobs were saved before the transcript was kept. Their text is still
+  // in clean, so the chat opens with what was said instead of an empty page.
+  if (!answer && job.clean) answer = job.clean;
+  if (answer) addMessage("agent", answer);
+  if (job.phase === "error" && job.error) {
+    addMessage("agent", "⚠️ " + job.error);
+  } else if (job.phase === "partial") {
+    // Not a failure: the turn did what it could and is waiting on the user.
+    addMessage("agent", "— 여기까지 진행했습니다. 계속하려면 이어서 말해 주세요.");
+  }
+  const planEvents = events.filter((e) => e.kind === "plan" || e.kind === "plan_step");
+  if (planEvents.length) {
+    try { renderPlan(JSON.parse(planEvents[planEvents.length - 1].text), id); } catch {}
+  } else { renderPlan([], id); }
+  if (job.phase === "running") {
+    setRunning(true);
+    watch(id, events.length ? events[events.length - 1].seq : 0, answer);
+    checkQuestion(id);
+  } else {
+    setRunning(false);
+    if (!answer && job.phase !== "done") showEmpty();
+  }
+  $("list").classList.remove("open");
+}
+
+// watch attaches to a live job. This is the reconnect path: the daemon is
+// still producing events whether or not this browser is on the other end.
+function watch(id, after, seed) {
+  const q = new URLSearchParams({ stream: "1", after: String(after) });
+  // Same-origin EventSource sends the session cookie; no token in the URL.
+  const src = new EventSource("/api/jobs/" + id + "?" + q.toString());
+  state.source = src;
+  let text = seed || "";
+  let node = null;
+
+  const ensureNode = () => {
+    if (!node) {
+      node = addMessage("agent", text, { spinner: true });
+      $("log").scrollTop = $("log").scrollHeight;
+    }
+    return node;
+  };
+
+  src.onmessage = (ev) => {
+    const e = JSON.parse(ev.data);
+    if (e.kind === "plan" || e.kind === "plan_step") {
+      try { renderPlan(JSON.parse(e.text), state.current); } catch {}
+      return;
+    }
+    if (e.kind === "ask") {
+      try { showAsk(JSON.parse(e.text)); } catch {}
+      return;
+    }
+    if (e.kind === "ask_answered") { hideAsk(); return; }
+    if (e.kind === "ask_timeout") { hideAsk(); return; }
+    if (e.kind === "end") {
+      src.close(); state.source = null;
+      setRunning(false);
+      if (node) { const sp = node.querySelector(".spin"); if (sp) sp.remove(); }
+      if (e.phase === "error" && e.error) addMessage("agent", "⚠️ " + e.error);
+      if (state.current === id) loadJobs();
+      return;
+    }
+    if (e.kind === "output" || e.kind === "answer") {
+      text += e.text || "";
+      const n = ensureNode();
+      n.querySelector(".body").innerHTML = format(text);
+      const sp = n.querySelector(".spin"); if (sp) sp.remove();
+      // A round can end and be followed by tool work; show it is still alive.
+      const head = n.querySelector(".head");
+      if (!head.querySelector(".spin")) {
+        const s2 = document.createElement("span"); s2.className = "spin";
+        s2.style.display = "none"; head.appendChild(s2);
+      }
+      $("log").scrollTop = $("log").scrollHeight;
+    }
+  };
+  src.onerror = () => {
+    // EventSource retries on its own; tell the user what is happening.
+    setConn("running");
+  };
+}
+
+function setRunning(on) {
+  $("send").disabled = on;
+  $("stop").style.display = on ? "" : "none";
+  $("prompt").disabled = on;
+  $("status").textContent = on ? "서버에서 작업 중 — 창을 닫아도 계속됩니다" : "";
+  setConn(on ? "running" : "done");
+}
+
+async function send() {
+  const box = $("prompt");
+  const prompt = box.value.trim();
+  if (!prompt) return;
+  box.value = "";
+  addMessage("user", prompt);
+  setRunning(true);
+  try {
+    const s = state.settings || {};
+    const mode = [...$("modes").children].find((b) => b.classList.contains("on"));
+    const data = await api("/api/jobs", {
+      method: "POST",
+      body: JSON.stringify({
+        prompt, project: state.project,
+        model: $("model").value, effort: $("effort").value,
+        mode: mode ? mode.dataset.value : undefined,
+      }),
+    });
+    state.current = data.id;
+    renderPlan([], data.id);
+    watch(data.id, 0, "");
+    loadJobs();
+    if (mode && mode.textContent !== "Build") {
+      // The plan is produced first; ask for it once the model has written it.
+      setTimeout(() => loadPlan(data.id), 2500);
+    }
+  } catch (e) {
+    setRunning(false);
+    addMessage("agent", "⚠️ 작업을 시작하지 못했습니다: " + e.message);
+  }
+}
+
+// ── project manager ────────────────────────────────────────────────────────
+// The TUI's /project new|list|info|reset|name, in the browser. Deleting here
+// only forgets the project: the files stay until someone asks for the
+// directory to be removed, which is a different decision.
+// ── 샌드박스 ────────────────────────────────────────────────────────────────
+// CLI 와 같은 저장소를 읽는다. 여기서 연결한 기기가 터미널의 /list 에도 그대로 나온다.
+
+async function openSandboxes() {
+  $("sbx").classList.add("open");
+  await loadSandboxes();
+  await loadSandboxMCP();
+  await loadSandboxSkills();
+}
+
+async function loadSandboxes() {
+  const box = $("sbxlist");
+  box.innerHTML = '<div class="sbmeta">불러오는 중…</div>';
+  let d;
+  try {
+    d = await api("/api/sandboxes");
+  } catch (e) {
+    box.innerHTML = '<div class="sbmeta" style="color:#ff6b6b">' + escapeHTML(e.message) + "</div>";
+    return;
+  }
+  const all = (d.sandboxes || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+  box.innerHTML = "";
+  if (!all.length) {
+    box.innerHTML = '<div class="sbmeta">없음 — 아래에서 연결하세요.</div>';
+    return;
+  }
+  for (const sb of all) {
+    const row = document.createElement("div");
+    row.className = "sbrow" + (sb.name === d.active ? " on" : "");
+    const ram = sb.reachable ? Math.round(sb.ram_free_mb || 0) + " MB 여유" : "—";
+    const disk = sb.reachable ? Number(sb.disk_free_gb || 0).toFixed(1) + " GB 여유" : "—";
+    row.innerHTML =
+      '<span class="sbdot' + (sb.reachable ? " live" : "") + '"></span>' +
+      "<b>" + escapeHTML(sb.name) + "</b>" +
+      '<span class="sbmeta">' + escapeHTML(sb.host) + ":" + sb.port + "</span>" +
+      '<span class="sbmeta">' + escapeHTML(sb.arch || "?") + " · " + (sb.cpus || 0) + "코어</span>" +
+      '<span class="grow" style="flex:1"></span>' +
+      '<span class="sbmeta">' + ram + " · " + disk + "</span>" +
+      (sb.name === d.active ? '<span class="sbmeta" style="color:#3ecf8e">사용 중</span>' : "");
+    row.onclick = () => useSandbox(sb.name);
+    box.appendChild(row);
+  }
+}
+
+async function useSandbox(name) {
+  try {
+    await api("/api/sandboxes/active", { method: "POST", body: JSON.stringify({ name }) });
+    showSandboxOut("✓ 이제 " + name + " 에서 작업합니다.");
+  } catch (e) {
+    showSandboxOut("! " + e.message);
+  }
+  await loadSandboxes();
+}
+
+function showSandboxOut(text) {
+  const el = $("sbxout");
+  el.hidden = false;
+  el.textContent = text;
+}
+
+async function connectSandbox() {
+  const host = $("sbxhost").value.trim();
+  if (!host) return;
+  showSandboxOut("연결하는 중… " + host);
+  try {
+    const d = await api("/api/sandboxes/connect", {
+      method: "POST",
+      body: JSON.stringify({
+        host,
+        port: parseInt($("sbxport").value || "22", 10),
+        user: $("sbxuser").value.trim(),
+      }),
+    });
+    const sb = d.connected || {};
+    showSandboxOut("✓ " + sb.name + " (" + sb.host + ":" + sb.port + ")\n" +
+      sb.arch + " · " + sb.cpus + "코어 · RAM " + Math.round(sb.ram_free_mb || 0) +
+      " MB 여유 · 디스크 " + Number(sb.disk_free_gb || 0).toFixed(1) + " GB 여유");
+    $("sbxhost").value = "";
+  } catch (e) {
+    showSandboxOut("! " + e.message);
+  }
+  await loadSandboxes();
+}
+
+async function discoverSandboxes() {
+  showSandboxOut("내 네트워크를 훑는 중…");
+  try {
+    const d = await api("/api/sandboxes/discover");
+    const found = d.found || [];
+    showSandboxOut(found.length
+      ? found.map((f) => f.host + ":" + f.port + "  " + (f.kind || "")).join("\n")
+      : "응답한 기기가 없습니다.");
+  } catch (e) {
+    showSandboxOut("! " + e.message);
+  }
+}
+
+async function runOnSandbox() {
+  const command = $("sbxcmd").value.trim();
+  if (!command) return;
+  showSandboxOut("실행 중…");
+  try {
+    const d = await api("/api/sandboxes/run", { method: "POST", body: JSON.stringify({ command }) });
+    showSandboxOut("[" + d.sandbox + " exit " + d.exit_code + "]\n" + (d.stdout || ""));
+  } catch (e) {
+    showSandboxOut("! " + e.message);
+  }
+}
+
+async function loadSandboxMCP() {
+  const box = $("sbxmcp");
+  try {
+    const d = await api("/api/mcp");
+    const servers = d.servers || [], tools = d.tools || [];
+    if (!servers.length) {
+      box.innerHTML = '<div class="sbmeta">등록된 MCP 서버가 없습니다. ~/.easycode/mcp.json</div>';
+      return;
+    }
+    box.innerHTML = servers.map((sv) => {
+      const t = tools.filter((x) => x.server === sv.name);
+      return '<div style="padding:6px 0;border-bottom:1px solid var(--line)">' +
+        "<b>" + escapeHTML(sv.name) + "</b> " +
+        '<span class="sbmeta">' + escapeHTML(sv.command) + "</span>" +
+        (t.length
+          ? '<div class="sbmeta">도구: ' + t.map((x) => escapeHTML(x.name)).join(", ") + "</div>"
+          : '<div class="sbmeta" style="color:#ff6b6b">도구 응답 없음</div>') +
+        "</div>";
+    }).join("");
+  } catch (e) {
+    box.innerHTML = '<div class="sbmeta" style="color:#ff6b6b">' + escapeHTML(e.message) + "</div>";
+  }
+}
+
+async function loadSandboxSkills() {
+  const box = $("sbxskills");
+  try {
+    const d = await api("/api/skills");
+    const list = d.skills || [];
+    if (!list.length) {
+      box.innerHTML = '<div class="sbmeta">스킬이 없습니다.</div>';
+      return;
+    }
+    box.innerHTML = list.map((sk) =>
+      '<div style="padding:6px 0;border-bottom:1px solid var(--line)">' +
+      "<b>" + escapeHTML(sk.name) + "</b> " +
+      '<span class="sbmeta">' + escapeHTML(sk.scope) + "</span>" +
+      '<div class="sbmeta">' + escapeHTML(sk.description) + "</div></div>"
+    ).join("");
+  } catch (e) {
+    box.innerHTML = '<div class="sbmeta" style="color:#ff6b6b">' + escapeHTML(e.message) + "</div>";
+  }
+}
+
+async function openProjects() {
+  $("proj").classList.add("open");
+  $("projerr").style.display = "none";
+  await loadProjects();
+  const parent = $("projparent");
+  if (!parent.value) parent.value = state.home || "~";
+  $("projname").focus();
+}
+
+async function loadProjects() {
+  const data = await api("/api/projects");
+  state.home = data.home;
+  state.projects = data.projects || [];
+  state.project = data.current;
+  const box = $("projlist");
+  box.innerHTML = "";
+  if (!state.projects.length) {
+    box.innerHTML = '<div class="prow"><div class="info"><div class="nm">프로젝트가 없습니다</div>' +
+      '<div class="pth">아래에서 새로 만들거나 폴더를 추가하세요.</div></div></div>';
+    return;
+  }
+  for (const p of state.projects) {
+    const row = document.createElement("div");
+    row.className = "prow" + (p.current ? " cur" : "") + (p.exists ? "" : " missing");
+    const meta = [];
+    if (!p.exists) meta.push("<b style='color:var(--err)'>폴더 없음</b>");
+    if (p.git_branch) meta.push("브랜치 <b>" + escapeHTML(p.git_branch) + "</b>");
+    if (p.languages && p.languages.length) meta.push(escapeHTML(p.languages.slice(0, 3).join(" · ")));
+    if (p.file_count) meta.push("파일 <b>" + p.file_count + "</b>");
+    if (p.jobs) meta.push("대화 <b>" + p.jobs + "</b>");
+    row.innerHTML =
+      '<div class="info"><div class="nm">' + escapeHTML(p.name || p.root) +
+        (p.current ? '<span class="cur-tag">사용 중</span>' : "") + "</div>" +
+      '<div class="pth">' + escapeHTML(p.root) + "</div>" +
+      (meta.length ? '<div class="meta">' + meta.join("<span>·</span>") + "</div>" : "") +
+      "</div><div class='acts'></div>";
+    const acts = row.querySelector(".acts");
+    if (!p.current && p.exists) {
+      const open = document.createElement("button");
+      open.textContent = "열기";
+      open.onclick = async () => {
+        await api("/api/state", { method: "POST", body: JSON.stringify({ root: p.root }) });
+        state.project = p.root;
+        await loadProjects();
+        await refreshProjectSelect();
+        loadJobs();
+        showEmpty();
+      };
+      acts.appendChild(open);
+    }
+    const ren = document.createElement("button");
+    ren.textContent = "이름";
+    ren.onclick = async () => {
+      const name = prompt("새 이름", p.name || p.root);
+      if (!name) return;
+      try {
+        await api("/api/projects/item?root=" + encodeURIComponent(p.root),
+          { method: "PATCH", body: JSON.stringify({ name }) });
+        await loadProjects(); await refreshProjectSelect();
+      } catch (e) { showProjError(e.message); }
+    };
+    acts.appendChild(ren);
+
+    const chats = document.createElement("button");
+    chats.textContent = "대화";
+    chats.onclick = () => openProjectChats(p);
+    acts.appendChild(chats);
+
+    const del = document.createElement("button");
+    del.className = "danger";
+    del.textContent = p.exists ? "목록에서 삭제" : "지우기";
+    del.title = "프로젝트를 목록에서 지웁니다. 폴더와 파일은 그대로 남습니다.";
+    del.onclick = async () => {
+      if (!confirm("목록에서 지울까요?\n\n" + p.root + "\n\n폴더와 파일은 지우지 않습니다.")) return;
+      try {
+        await api("/api/projects/item?root=" + encodeURIComponent(p.root), { method: "DELETE" });
+        await loadProjects(); await refreshProjectSelect(); loadJobs();
+      } catch (e) { showProjError(e.message); }
+    };
+    acts.appendChild(del);
+    box.appendChild(row);
+  }
+}
+
+function showProjError(msg) {
+  const el = $("projerr");
+  el.textContent = msg;
+  el.style.display = "";
+}
+
+// openProjectChats is /chats: the conversations recorded for one project, each
+// with a delete that is refused for a job still running.
+async function openProjectChats(p) {
+  const data = await api("/api/sessions?root=" + encodeURIComponent(p.root));
+  const jobs = data.jobs || [];
+  const box = $("projlist");
+  box.innerHTML =
+    '<div class="prow"><div class="info"><div class="nm">' + escapeHTML(p.name) +
+      " 대화 " + jobs.length + "개</div>" +
+      '<div class="pth">' + escapeHTML(p.root) + '</div></div>' +
+      '<div class="acts"><button id="projback">← 프로젝트</button></div></div>';
+  $("projback").onclick = () => loadProjects();
+  if (!jobs.length) {
+    box.insertAdjacentHTML("beforeend",
+      '<div class="prow"><div class="info"><div class="pth">저장된 대화가 없습니다.</div></div></div>');
+    return;
+  }
+  for (const j of jobs) {
+    const when = new Date(j.started).toLocaleString();
+    const row = document.createElement("div");
+    row.className = "prow";
+    row.innerHTML =
+      '<div class="info"><div class="nm">' + escapeHTML((j.prompt || "(빈 요청)").slice(0, 70)) + "</div>" +
+      '<div class="meta"><span>' + escapeHTML(when) + '</span><span>상태 <b>' +
+        escapeHTML(j.phase) + "</b></span>" +
+        (j.mode ? "<span>" + escapeHTML(j.mode) + "</span>" : "") + "</div></div>" +
+      "<div class='acts'></div>";
+    const acts = row.querySelector(".acts");
+    const open = document.createElement("button");
+    open.textContent = "열기";
+    open.onclick = async () => {
+      $("proj").classList.remove("open");
+      await openJob(j.id);
+    };
+    acts.appendChild(open);
+    const del = document.createElement("button");
+    del.className = "danger";
+    del.textContent = "삭제";
+    del.onclick = async () => {
+      if (!confirm("이 대화를 지울까요? 되돌릴 수 없습니다.")) return;
+      try {
+        await api("/api/sessions?root=" + encodeURIComponent(p.root) +
+          "&id=" + encodeURIComponent(j.id), { method: "DELETE" });
+        await openProjectChats(p);
+        loadJobs();
+      } catch (e) { showProjError(e.message); }
+    };
+    acts.appendChild(del);
+    box.appendChild(row);
+  }
+}
+
+// refreshProjectSelect keeps the header dropdown in step with the list.
+async function refreshProjectSelect() {
+  const data = await api("/api/projects");
+  state.projects = data.projects || [];
+  const sel = $("project");
+  const current = sel.value;
+  sel.innerHTML = "";
+  for (const p of state.projects) {
+    if (!p.exists) continue;
+    const o = document.createElement("option");
+    o.value = p.root;
+    o.textContent = p.name || p.root.split("/").filter(Boolean).pop();
+    o.title = p.root;
+    if (p.current || p.root === current) o.selected = true;
+    sel.appendChild(o);
+  }
+}
+
+$("projbtn").onclick = openProjects;
+$("projclose").onclick = () => $("proj").classList.remove("open");
+$("projcreate").onclick = async () => {
+  const parent = $("projparent").value.trim();
+  const name = $("projname").value.trim();
+  if (!name) { showProjError("이름을 입력하세요"); return; }
+  try {
+    const r = await api("/api/projects", {
+      method: "POST", body: JSON.stringify({ path: parent || "~", name, create: true }),
+    });
+    await api("/api/state", { method: "POST", body: JSON.stringify({ root: r.path }) });
+    $("projname").value = "";
+    $("projerr").style.display = "none";
+    await loadProjects(); await refreshProjectSelect(); loadJobs(); showEmpty();
+  } catch (e) { showProjError(e.message); }
+};
+$("projadd").onclick = async () => {
+  const path = $("projpath").value.trim();
+  if (!path) { showProjError("경로를 입력하세요"); return; }
+  try {
+    await api("/api/projects", { method: "POST", body: JSON.stringify({ path }) });
+    $("projpath").value = "";
+    $("projerr").style.display = "none";
+    await loadProjects(); await refreshProjectSelect();
+  } catch (e) { showProjError(e.message); }
+};
+
+// ── settings dialog: /permissions, /timeout, /config ───────────────────────
+const permLabels = {
+  read_files: ["파일 읽기", "프로젝트 파일을 읽습니다"],
+  write_files: ["파일 쓰기", "새 파일을 만들고 고칩니다"],
+  delete_files: ["파일 삭제", "파일을 지웁니다"],
+  run_shell: ["명령 실행", "빌드·테스트를 돌립니다. 끄면 코드를 실행해 확인할 수 없습니다"],
+  network: ["네트워크", "외부로 요청을 보냅니다"],
+  ask_approval: ["실행 전 확인", "위험한 동작 전에 물어봅니다"],
+  serve_ports: ["포트 열기", "웹 앱을 띄워 미리보기합니다"],
+};
+const timeoutLabels = {
+  connect: ["연결", "TCP/TLS 연결 한도"],
+  first_token: ["첫 응답", "요청이 받아들여진 뒤 첫 토큰까지"],
+  stream_idle: ["토큰 사이", "토큰과 토큰 사이 허용 간격"],
+  task: ["전체 작업", "0 = 제한 없음"],
+  model_list: ["목록 조회", "모델 목록 같은 짧은 호출"],
+};
+
+async function openConfig() {
+  $("cfg").classList.add("open");
+  const [p, t, c] = await Promise.all([
+    api("/api/permissions"), api("/api/timeouts"), api("/api/config"),
+  ]);
+  state.config = c;
+  const perms = $("perms");
+  perms.innerHTML = "";
+  for (const key of Object.keys(permLabels)) {
+    const on = !!(p.permissions || {})[key];
+    const row = document.createElement("div");
+    row.className = "perm";
+    row.innerHTML = '<div class="txt">' + escapeHTML(permLabels[key][0]) +
+      "<small>" + escapeHTML(permLabels[key][1]) + "</small></div>";
+    const sw = document.createElement("div");
+    sw.className = "sw" + (on ? " on" : "");
+    sw.role = "switch";
+    sw.tabIndex = 0;
+    sw.setAttribute("aria-checked", on ? "true" : "false");
+    sw.onclick = async () => {
+      const next = !sw.classList.contains("on");
+      sw.classList.toggle("on", next);
+      sw.setAttribute("aria-checked", next ? "true" : "false");
+      const body = Object.assign({}, p.permissions, { [key]: next });
+      try {
+        await api("/api/permissions", { method: "POST", body: JSON.stringify(body) });
+        p.permissions = body;
+      } catch (e) {
+        sw.classList.toggle("on", !next);
+        $("cfgkv").innerHTML = '<span class="err">저장하지 못했습니다: ' + escapeHTML(e.message) + "</span>";
+      }
+    };
+    row.appendChild(sw);
+    perms.appendChild(row);
+  }
+
+  const box = $("timeouts");
+  box.innerHTML = "";
+  for (const key of Object.keys(timeoutLabels)) {
+    const row = document.createElement("div");
+    row.className = "trow";
+    row.innerHTML = "<label>" + escapeHTML(timeoutLabels[key][0]) +
+      "<small>" + escapeHTML(timeoutLabels[key][1]) + "</small></label>";
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = "0";
+    input.placeholder = "0";
+    input.value = Math.round((t.timeouts || {})[key] || 0);
+    // Zero is a real setting here, not "unset": these phases have no limit by
+    // default, and a blank or unexplained 0 reads like a missing value.
+    if (!Number(input.value)) input.title = "0 = 제한 없음";
+    input.oninput = () => { input.title = Number(input.value) ? "" : "0 = 제한 없음"; };
+    input.onchange = async () => {
+      const body = Object.assign({}, t.timeouts, { [key]: Number(input.value) || 0 });
+      try {
+        const r = await api("/api/timeouts", { method: "POST", body: JSON.stringify(body) });
+        t.timeouts = r.timeouts;
+      } catch (e) {
+        $("cfgkv").innerHTML = '<span class="err">저장하지 못했습니다: ' + escapeHTML(e.message) + "</span>";
+      }
+    };
+    row.appendChild(input);
+    const unit = document.createElement("span");
+    unit.textContent = "초";
+    row.appendChild(unit);
+    box.appendChild(row);
+  }
+  $("tdefault").onclick = async () => {
+    const r = await api("/api/timeouts", { method: "POST", body: JSON.stringify(t.defaults) });
+    t.timeouts = r.timeouts;
+    await openConfig();
+  };
+
+  const kv = $("cfgkv");
+  const rows = [
+    ["프로젝트", c.project],
+    ["모델", c.model],
+    ["노력", c.effort],
+    ["모드", c.mode],
+    ["API 주소", c.base_url],
+    ["API 키", c.has_key ? "설정됨" : "없음"],
+    ["모델 목록", c.models_source === "api" ? "API에서 받음 (" + c.models_count + "개)" : "기본값"],
+  ];
+  if (c.tls) rows.push(["HTTPS", "켜짐 · " + (c.tls.subject || "") + " · " + c.tls.not_after.slice(0, 10) + "까지"]);
+  kv.innerHTML = rows.map(([k, v]) =>
+    "<div>" + escapeHTML(k) + ": <b>" + escapeHTML(String(v || "-")) + "</b></div>").join("") +
+    "<div>프로젝트 설정: <code>" + escapeHTML(c.project_path) + "</code></div>" +
+    "<div>전역 설정: <code>" + escapeHTML(c.global_path) + "</code></div>" +
+    ((c.warnings || []).length
+      ? '<div class="err">' + c.warnings.map(escapeHTML).join("<br>") + "</div>" : "");
+}
+
+$("cfgbtn").onclick = openConfig;
+$("sbxbtn").onclick = openSandboxes;
+$("sbxclose").onclick = () => $("sbx").classList.remove("open");
+$("sbxconnect").onclick = connectSandbox;
+$("sbxdiscover").onclick = discoverSandboxes;
+$("sbxrun").onclick = runOnSandbox;
+$("cfgclose").onclick = () => $("cfg").classList.remove("open");
+
+// ── terminal commands that had no browser equivalent ───────────────────────
+function toolNote(id, text, kind) {
+  const el = $(id);
+  el.textContent = text;
+  el.className = "note" + (kind ? " " + kind : "");
+}
+
+async function openTools() {
+  $("tool").classList.add("open");
+  await refreshUndoNote();
+}
+
+async function refreshUndoNote() {
+  try {
+    const d = await api("/api/undo");
+    if (!d.count) {
+      toolNote("undonote", "되돌릴 변경이 기록되지 않았습니다.", "");
+      $("undobtn").disabled = true;
+      $("redobtn").disabled = true;
+      return;
+    }
+    const last = d.pending[0];
+    toolNote("undonote", "마지막 변경: " + last.path + " · " + new Date(last.time).toLocaleString(), "");
+    $("undobtn").disabled = false;
+    $("redobtn").disabled = false;
+  } catch (e) {
+    toolNote("undonote", e.message, "bad");
+  }
+}
+
+$("toolbtn").onclick = openTools;
+$("toolclose").onclick = () => $("tool").classList.remove("open");
+
+$("undobtn").onclick = () => doUndo("undo");
+$("redobtn").onclick = () => doUndo("redo");
+async function doUndo(action) {
+  const btn = action === "undo" ? $("undobtn") : $("redobtn");
+  btn.disabled = true;
+  try {
+    const r = await api("/api/undo", { method: "POST", body: JSON.stringify({ action }) });
+    const word = action === "undo" ? "되돌렸습니다" : "복구했습니다";
+    toolNote("undonote", word + ": " + r.path + " (남은 변경 " + r.remaining + "개)", "ok");
+    loadJobs();
+  } catch (e) {
+    toolNote("undonote", e.message, "bad");
+  } finally {
+    btn.disabled = false;
+    setTimeout(refreshUndoNote, 2500);
+  }
+}
+
+$("initbtn").onclick = async () => {
+  $("initbtn").disabled = true;
+  toolNote("initnote", "확인하는 중…", "");
+  try {
+    const r = await api("/api/init", { method: "POST" });
+    const parts = [(r.files || 0) + "개 파일"];
+    if (r.languages && r.languages.length) parts.push(r.languages.slice(0, 3).join(" · "));
+    if (r.git_branch) parts.push("브랜치 " + r.git_branch);
+    if (r.manifests && r.manifests.length) parts.push(r.manifests.join(" "));
+    toolNote("initnote", (r.created_config ? "설정 파일을 만들었습니다 · " : "이미 설정되어 있습니다 · ") + parts.join(" · "), "ok");
+  } catch (e) {
+    toolNote("initnote", e.message, "bad");
+  } finally {
+    $("initbtn").disabled = false;
+  }
+};
+
+$("connectbtn").onclick = async () => {
+  $("connectbtn").disabled = true;
+  toolNote("connectnote", "확인하는 중…", "");
+  try {
+    const r = await api("/api/connect");
+    const stage = { key: "API 키", dns: "주소 찾기(DNS)", connect: "서버 연결", timeout: "시간 초과", models: "모델 목록", network: "네트워크" };
+    if (r.ok) {
+      toolNote("connectnote", r.detail + " · 모델 " + r.models + "개", "ok");
+    } else {
+      toolNote("connectnote", "[" + (stage[r.stage] || r.stage) + "] " + r.detail, "bad");
+    }
+  } catch (e) {
+    toolNote("connectnote", e.message, "bad");
+  } finally {
+    $("connectbtn").disabled = false;
+  }
+};
+
+$("portsbtn").onclick = async () => {
+  try {
+    const r = await api("/api/ports");
+    toolNote("portsnote", r.open ? r.serve : "열린 서버가 없습니다. (작업이 도는 동안 serve_ports 도구로 엽니다)", r.open ? "ok" : "");
+  } catch (e) {
+    toolNote("portsnote", e.message, "bad");
+  }
+};
+
+// ── wire up ─────────────────────────────────────────────────────────────────
+$("send").onclick = send;
+$("stop").onclick = async () => {
+  if (!state.current) return;
+  try { await api("/api/jobs/" + state.current + "/cancel", { method: "POST" }); } catch {}
+};
+$("newchat").onclick = () => {
+  if (state.source) { state.source.close(); state.source = null; }
+  state.current = null; renderJobs(); showEmpty(); setRunning(false); $("prompt").focus();
+};
+$("prompt").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+});
+$("prompt").addEventListener("input", (e) => {
+  e.target.style.height = "auto";
+  e.target.style.height = Math.min(190, e.target.scrollHeight) + "px";
+});
+$("menu").onclick = () => $("list").classList.toggle("open");
+if (matchMedia("(max-width:720px)").matches) $("menu").style.display = "";
+
+// ── model, effort, mode ────────────────────────────────────────────────────
+async function loadSettings() {
+  const s = await api("/api/settings");
+  state.settings = s;
+
+  const modelSel = $("model");
+  modelSel.innerHTML = "";
+  const models = (s.models && s.models.length) ? s.models : [{ id: s.model, label: s.model }];
+  for (const m of models) {
+    const o = document.createElement("option");
+    o.value = m.id; o.textContent = m.id === s.model ? m.id : (m.label || m.id);
+    o.title = m.id;
+    if (m.id === s.model) o.selected = true;
+    modelSel.appendChild(o);
+  }
+  if (!models.some((m) => m.id === s.model) && s.model) {
+    const o = document.createElement("option");
+    o.value = s.model; o.textContent = s.model; o.selected = true;
+    modelSel.prepend(o);
+  }
+  modelSel.onchange = () => saveSettings({ model: modelSel.value });
+
+  // Say where the list came from. A seed list presented as the real catalog is
+  // how a user ends up picking a model their key cannot call.
+  const src = $("modelsrc");
+  if (src) {
+    const source = s.models_source || "seed";
+    if (source === "api") {
+      src.textContent = "API";
+      src.className = "ok";
+      src.title = "엔드포인트의 /models 에서 받은 목록" +
+        (s.models_fetched ? " · " + new Date(s.models_fetched).toLocaleTimeString() : "");
+    } else if (source === "seed") {
+      src.textContent = "기본값";
+      src.className = "warn";
+      src.title = (s.models_error ? s.models_error + " — " : "") +
+        "아직 API에서 받지 못했습니다. 목록을 누르면 다시 시도합니다.";
+    } else {
+      src.textContent = "";
+      src.className = "";
+    }
+  }
+
+  const effSel = $("effort");
+  effSel.innerHTML = "";
+  for (const e of s.efforts || []) {
+    const o = document.createElement("option");
+    o.value = e.value; o.textContent = e.label;
+    o.title = e.hint || "";
+    if (e.value === s.effort) o.selected = true;
+    effSel.appendChild(o);
+  }
+  effSel.onchange = () => saveSettings({ effort: effSel.value });
+
+  const modes = $("modes");
+  modes.innerHTML = "";
+  for (const m of s.modes || []) {
+    const b = document.createElement("button");
+    b.textContent = m.label;
+    b.dataset.value = m.value;
+    b.title = m.hint || "";
+    if (m.value === s.mode) b.classList.add("on");
+    b.onclick = () => saveSettings({ mode: m.value });
+    modes.appendChild(b);
+  }
+}
+
+async function saveSettings(patch) {
+  try {
+    const s = await api("/api/settings", { method: "POST", body: JSON.stringify(patch) });
+    state.settings = s;
+    await loadSettings();
+  } catch (e) {
+    $("status").innerHTML = '<span class="err">설정을 저장하지 못했습니다: ' + escapeHTML(e.message) + "</span>";
+  }
+}
+
+// ── plan checklist ─────────────────────────────────────────────────────────
+function renderPlan(steps, jobId) {
+  state.plan = steps || [];
+  state.planJob = jobId || state.current;
+  const panel = $("plan");
+  if (!state.plan.length) { panel.classList.remove("on"); return; }
+  panel.classList.add("on");
+  const done = state.plan.filter((s) => s.done).length;
+  $("planprogress").textContent = done + "/" + state.plan.length;
+  $("planbar").style.width = Math.round((done / state.plan.length) * 100) + "%";
+  const box = $("plansteps");
+  box.innerHTML = "";
+  for (const s of state.plan) {
+    const row = document.createElement("div");
+    row.className = "step" + (s.done ? " done" : "");
+    row.innerHTML = '<div class="box">' + (s.done ? "✓" : "") + "</div>" +
+      '<div><span class="t">' + escapeHTML(s.n + ". " + s.title) + "</span>" +
+      (s.note ? '<span class="note">' + escapeHTML(s.note) + "</span>" : "") + "</div>";
+    box.appendChild(row);
+  }
+}
+
+$("planhide").onclick = () => $("plan").classList.remove("on");
+
+async function loadPlan(jobId) {
+  try {
+    const d = await api("/api/plan/" + jobId);
+    renderPlan(d.steps || [], jobId);
+  } catch { renderPlan([], jobId); }
+}
+
+// ── the question dialog ────────────────────────────────────────────────────
+function showAsk(q) {
+  state.ask = q;
+  $("askq").textContent = q.prompt;
+  const box = $("askopts");
+  box.innerHTML = "";
+  (q.options || []).forEach((opt, i) => {
+    const el = document.createElement("div");
+    el.className = "opt";
+    el.innerHTML = '<span class="k">' + (i + 1) + "</span><div>" +
+      escapeHTML(opt.label) + (opt.note ? '<span class="n">' + escapeHTML(opt.note) + "</span>" : "") + "</div>";
+    el.onclick = () => {
+      if (q.multiple) { el.classList.toggle("sel"); }
+      else {
+        [...box.children].forEach((c) => c.classList.remove("sel"));
+        el.classList.add("sel");
+      }
+    };
+    box.appendChild(el);
+  });
+  $("askother").value = "";
+  $("ask").classList.add("open");
+  $("askother").focus();
+}
+
+function hideAsk() { $("ask").classList.remove("open"); state.ask = null; }
+
+async function sendAnswer(extra) {
+  if (!state.ask || !state.current) { hideAsk(); return; }
+  const selected = [...$("askopts").querySelectorAll(".opt.sel")]
+    .map((el) => el.querySelector("div").textContent.trim().split("\n")[0]);
+  const other = extra !== undefined ? extra : $("askother").value.trim();
+  if (!selected.length && !other) { $("askother").focus(); return; }
+  try {
+    await api("/api/answer/" + state.current, {
+      method: "POST",
+      body: JSON.stringify({ selected, other }),
+    });
+    hideAsk();
+    addMessage("user", selected.concat(other ? [other] : []).join(", "));
+  } catch (e) { alert(e.message); }
+}
+
+$("asksend").onclick = () => sendAnswer();
+$("askskip").onclick = () => sendAnswer("");
+$("askother").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) sendAnswer();
+});
+
+async function checkQuestion(jobId) {
+  try {
+    const d = await api("/api/question/" + jobId);
+    if (d.question && !d.answered) showAsk(d.question);
+  } catch {}
+}
+
+async function boot() {
+  if (!(await checkSession())) return;
+  hideAuth();
+  try {
+    const h = await api("/api/health");
+    await loadSettings();
+    const st = await api("/api/state");
+    state.project = st.root;
+    const sel = $("project");
+    sel.innerHTML = "";
+    for (const p of st.projects || [st.root]) {
+      const o = document.createElement("option");
+      o.value = p; o.textContent = p.split("/").filter(Boolean).pop() || p;
+      o.title = p;
+      if (p === st.root) o.selected = true;
+      sel.appendChild(o);
+    }
+    sel.onchange = async () => {
+      const p = sel.value;
+      await api("/api/state", { method: "POST", body: JSON.stringify({ root: p }) }).catch(() => {});
+      state.project = p; loadJobs();
+    };
+    await loadJobs();
+    // Coming back to the page should show the conversation that was last
+    // open, not a blank screen the user has to hunt for in the sidebar.
+    if (!state.current && state.jobs.length) {
+      const target = state.jobs.find((j) => j.phase === "running") || state.jobs[0];
+      await openJob(target.id);
+    }
+    if (!state.current && !state.jobs.length) showEmpty();
+  } catch (e) {
+    setConn("error");
+    $("log").innerHTML = '<div class="banner bad">서버에 연결하지 못했습니다.<br>' +
+      escapeHTML(e.message) + '<br><br>easycode daemon 이 실행 중인지 확인하세요.</div>';
+  }
+  $("tokenhint").textContent = state.user ? state.user.name + (state.user.role === "admin" ? " · 관리자" : "") : "";
+  $("prompt").focus();
+}
+boot();
+// The catalog is fetched in the background by the server. Re-draw the picker
+// when the answer lands, so a page opened during a refresh does not keep
+// showing the seed list until it is reloaded by hand.
+setInterval(async () => {
+  if (!state.user) return;
+  try {
+    const m = await api("/api/models");
+    const known = (state.settings && state.settings.models || []).map((x) => x.id).join(",");
+    const now = (m.models || []).map((x) => x.id).join(",");
+    if (m.source !== (state.settings && state.settings.models_source) || known !== now) {
+      state.settings = Object.assign({}, state.settings, {
+        models: m.models, model: m.current || (state.settings || {}).model,
+        models_source: m.source, models_error: m.error, models_fetched: m.fetched_at,
+      });
+      await loadSettings();
+    }
+  } catch {}
+}, 15000);
+setInterval(() => {
+  if (!state.user) return;
+  if (!state.source) loadJobs();
+  // An administrator should notice a new request without being told to look.
+  if (state.user.role === "admin") refreshBadge();
+}, 8000);
+</script>
+</body>
+</html>

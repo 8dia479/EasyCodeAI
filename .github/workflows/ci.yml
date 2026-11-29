@@ -1,0 +1,109 @@
+name: Go CI
+
+on:
+  push:
+    branches: [Alpha0.1]
+  pull_request:
+    branches: [Alpha0.1]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+          cache: true
+      - name: Resolve Go module dependencies
+        run: go mod tidy
+      - name: Validate installer scripts
+        run: bash -n scripts/install-termux.sh scripts/build-android-armv7.sh
+      - name: Test
+        run: go test -race ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Build
+        run: go build ./...
+
+  android-armv7:
+    # 빌드는 테스트가 통과한 경우에만 수행한다.
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+          cache: true
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+      - name: Install Android NDK r27c
+        run: sdkmanager "ndk;27.2.12479018"
+      - name: Cross-build Termux ARMv7 binary
+        run: bash scripts/build-android-armv7.sh
+
+      - name: Verify the binary really targets Android ARMv7
+        run: |
+          set -eu
+          bin=dist/easycode-android-armv7
+          readelf -h "$bin" | grep -E 'Class|Machine|Type'
+          readelf -l "$bin" | grep -q '/system/bin/linker' \
+            || { echo 'binary is not linked against the Android linker'; exit 1; }
+          readelf -h "$bin" | grep -q 'ELF32' \
+            || { echo 'binary is not 32-bit'; exit 1; }
+          readelf -h "$bin" | grep -q 'ARM' \
+            || { echo 'binary is not ARM'; exit 1; }
+          readelf -A "$bin" | grep -q 'Tag_CPU_arch: v7' \
+            || { echo 'binary is not ARMv7'; exit 1; }
+          echo 'architecture checks passed'
+
+      - name: Write checksum
+        run: |
+          cd dist
+          sha256sum easycode-android-armv7 > easycode-android-armv7.sha256
+          cat easycode-android-armv7.sha256
+
+      # Actions Artifact 는 인증 없이 내려받을 수 없다(HTTP 401).
+      # Termux 설치 스크립트가 인증 없이 받아야 하므로 Release asset 으로 게시한다.
+      - name: Publish rolling release (download without authentication)
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="termux-alpha0.1"
+          title="EasyCodeAI Termux ARMv7 (Alpha0.1)"
+          body=$(printf 'Automatic build of branch Alpha0.1.\n\n- commit: %s\n- run: #%s\n\nDownload:\n\n```\ncurl -fsSL https://github.com/%s/releases/download/%s/easycode \\\n  -o easycode\n```\n\nInstall with the one-liner from scripts/install-termux.sh.\n' \
+            "$GITHUB_SHA" "$GITHUB_RUN_NUMBER" "$GITHUB_REPOSITORY" "$tag")
+
+          # 같은 태그의 기존 릴리스를 갱신한다(없으면 생성).
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --title "$title" --notes "$body"
+          else
+            gh release create "$tag" --title "$title" --notes "$body" --target "$GITHUB_SHA"
+          fi
+
+          gh release upload "$tag" \
+            dist/easycode-android-armv7 \
+            dist/easycode-android-armv7.sha256 \
+            --clobber
+
+          echo "published: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag"
+
+      - name: Upload Termux ARMv7 binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: EasyCodeAI-Alpha0.1-android-armv7
+          path: dist/easycode-android-armv7
+          if-no-files-found: error
