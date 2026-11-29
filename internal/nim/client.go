@@ -56,6 +56,9 @@ type Client struct {
 	model   string
 	http    *http.Client
 	wait    waitPlan
+	// recorder and stats are the telemetry sinks; both are optional.
+	recorder func(RequestRecord)
+	stats    *Stats
 }
 
 func NewClient(baseURL, apiKey, model string) *Client {
@@ -315,10 +318,13 @@ func (c *Client) Complete(ctx context.Context, messages []Message, tools []ToolS
 		return Message{}, fmt.Errorf("NIM request exceeds the 16 MiB safety limit")
 	}
 
+	tm := newTimer(c.model)
+
 	var lastErr error
 	for attempt := 0; attempt < maxEmptyRetries; attempt++ {
-		msg, err := c.attempt(ctx, body, onDelta)
+		msg, err := c.attempt(ctx, body, onDelta, tm)
 		if err == nil {
+			c.report(tm.finish(countToolCalls(msg), nil))
 			return msg, nil
 		}
 		// Keep whatever arrived before the failure: the caller shows it, and
@@ -326,10 +332,12 @@ func (c *Client) Complete(ctx context.Context, messages []Message, tools []ToolS
 		partial := msg
 		lastErr = err
 		if ctx.Err() != nil {
+			c.report(tm.finish(countToolCalls(partial), ctx.Err()))
 			return Message{}, ctx.Err()
 		}
 		var se *StreamError
 		if !errors.As(err, &se) || !se.Empty() {
+			c.report(tm.finish(countToolCalls(partial), err))
 			return partial, err
 		}
 		// Silence, not a refusal: say so once and try again.
@@ -338,15 +346,17 @@ func (c *Client) Complete(ctx context.Context, messages []Message, tools []ToolS
 		}
 		select {
 		case <-ctx.Done():
+			c.report(tm.finish(0, ctx.Err()))
 			return Message{}, ctx.Err()
 		case <-time.After(time.Duration(attempt+1) * 2 * time.Second):
 		}
 	}
+	c.report(tm.finish(0, lastErr))
 	return Message{}, lastErr
 }
 
 // attempt performs one request and reads what comes back.
-func (c *Client) attempt(ctx context.Context, body []byte, onDelta func(string)) (Message, error) {
+func (c *Client) attempt(ctx context.Context, body []byte, onDelta func(string), tm *timer) (Message, error) {
 	var resp *http.Response
 	for retry := 0; retry < maxRequestAttempts; retry++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/chat/completions", bytes.NewReader(body))
@@ -364,6 +374,9 @@ func (c *Client) attempt(ctx context.Context, body []byte, onDelta func(string))
 			}
 			return Message{}, &ConnectionError{Err: err, Model: c.model}
 		}
+		if isRetryableStatus(resp.StatusCode) {
+			tm.rateLimited()
+		}
 		if !isRetryableStatus(resp.StatusCode) || retry == maxRequestAttempts-1 {
 			break
 		}
@@ -373,6 +386,7 @@ func (c *Client) attempt(ctx context.Context, body []byte, onDelta func(string))
 		}
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
 		_ = resp.Body.Close()
+		tm.retried(delay)
 		select {
 		case <-ctx.Done():
 			return Message{}, ctx.Err()
@@ -380,6 +394,7 @@ func (c *Client) attempt(ctx context.Context, body []byte, onDelta func(string))
 		}
 	}
 	defer resp.Body.Close()
+	tm.headers(resp.StatusCode)
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -387,13 +402,13 @@ func (c *Client) attempt(ctx context.Context, body []byte, onDelta func(string))
 	}
 
 	if !strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") {
-		return c.readWhole(resp.Body, onDelta)
+		return c.readWhole(resp.Body, onDelta, tm)
 	}
-	return c.readStream(resp.Body, onDelta)
+	return c.readStream(resp.Body, onDelta, tm)
 }
 
 // readWhole handles a plain JSON answer, for endpoints that do not stream.
-func (c *Client) readWhole(body io.Reader, onDelta func(string)) (Message, error) {
+func (c *Client) readWhole(body io.Reader, onDelta func(string), tm *timer) (Message, error) {
 	reader := newPhaseReader(body, c.plan())
 	data, err := io.ReadAll(io.LimitReader(reader, (32<<20)+1))
 	if err != nil {
@@ -413,6 +428,9 @@ func (c *Client) readWhole(body io.Reader, onDelta func(string)) (Message, error
 	if msg.Role == "" {
 		msg.Role = "assistant"
 	}
+	// A non-streaming answer arrives whole: the first and last token are the
+	// same instant as far as this client can observe.
+	tm.token()
 	if msg.Content != "" && onDelta != nil {
 		onDelta(msg.Content)
 	}
@@ -420,7 +438,7 @@ func (c *Client) readWhole(body io.Reader, onDelta func(string)) (Message, error
 }
 
 // readStream reads a server-sent-event stream into one message.
-func (c *Client) readStream(body io.Reader, onDelta func(string)) (Message, error) {
+func (c *Client) readStream(body io.Reader, onDelta func(string), tm *timer) (Message, error) {
 	var out Message
 	calls := map[int]*ToolCall{}
 	// A model that accepts the request and then goes silent is the worst
@@ -448,6 +466,11 @@ func (c *Client) readStream(body io.Reader, onDelta func(string)) (Message, erro
 			continue
 		}
 		delta := value.Choices[0].Delta
+		if delta.Content != "" || len(delta.ToolCalls) > 0 {
+			// A tool call with no prose is still the model producing output, so
+			// it counts as the first token for TTFT purposes.
+			tm.token()
+		}
 		if delta.Content != "" {
 			out.Content += delta.Content
 			if onDelta != nil {
