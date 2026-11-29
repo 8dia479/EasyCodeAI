@@ -499,7 +499,39 @@ func (a *Agent) executePendingTools(ctx context.Context, cp *Checkpoint, out io.
 		}
 	}
 
-	for _, call := range cp.Messages[lastAssistant].ToolCalls {
+	calls := cp.Messages[lastAssistant].ToolCalls
+
+	// Decide up front which calls can run together. Anything that writes, any
+	// unknown tool, and any repeated path stays in the sequential tail, so the
+	// behaviour for mutating work is exactly what it was before parallel
+	// execution existed.
+	var runnable []nim.ToolCall
+	var runnableIdx []int
+	for i, call := range calls {
+		if call.ID == "" {
+			return fmt.Errorf("model returned a tool call without an ID")
+		}
+		if !completed[call.ID] {
+			runnable = append(runnable, call)
+			runnableIdx = append(runnableIdx, i)
+		}
+	}
+	plan := planBatch(runnable)
+	if len(plan.parallel) > 1 {
+		if err := a.executeParallel(ctx, cp, out, runnable, runnableIdx, plan); err != nil {
+			return err
+		}
+		// Refresh the completed set: the parallel batch just answered some of
+		// these calls, and the loop below must not run them a second time.
+		completed = make(map[string]bool)
+		for _, msg := range cp.Messages[lastAssistant+1:] {
+			if msg.Role == "tool" && msg.ToolCallID != "" {
+				completed[msg.ToolCallID] = true
+			}
+		}
+	}
+
+	for _, call := range calls {
 		if call.ID == "" {
 			return fmt.Errorf("model returned a tool call without an ID")
 		}
