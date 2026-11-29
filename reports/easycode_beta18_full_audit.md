@@ -149,6 +149,29 @@ OpenAI 호환 API를 **소비**하는 클라이언트이고, `internal/serve`의
 
 ---
 
+## 6.5 최종 결과 (작업 완료 후 추가)
+
+| # | 문제 | 상태 | 근거 |
+|---|---|---|---|
+| B1 | MCP `Tools()` 타임아웃 없음 | **수정** | `TestToolsTimesOutOnASilentServer` |
+| B2 | MCP `Call()` 고루틴 누수·동시성 | **수정** | `TestCallTimeoutDoesNotLeakAGoroutine`, `TestConcurrentCallsDoNotMixReplies` |
+| B3 | NIM 계측 없음 | **구현** | `--stats`, 18 테스트 |
+| B4 | 도구 순차 실행 | **병렬화** | 4.0x, 15 테스트 |
+| B5 | 죽은 MCP 세션 재사용 불가 | **수정** | `TestDeadServerIsRestarted` |
+| B6 | 모델별 동시 제한 없음 | **구현** | 7 테스트 |
+| B7 | `OnTool` 순차 전제 | **유지(문제 없음)** | 병렬에서도 호출 순서대로 발화 |
+| B8 | MCP 테스트 0개 | **11개 추가** | — |
+
+추가로 작업 중 발견해 고친 것:
+
+| # | 문제 | 발견 경로 |
+|---|---|---|
+| B9 | 병렬 경로가 도구 결과를 화면에 출력하지 않음 | `TestResultsAreRecordedInCallOrder` |
+| B10 | 병렬 배치 후 `completed` 미갱신 → 재실행 위험 | 코드 검토 |
+| B11 | 계측 콜백 panic 이 성공한 요청을 죽임 | `TestRecorderDoesNotAlterTheAnswer` |
+| B12 | 스케줄러 `0`(무제한)이 기본값 2로 동작 | `TestSchedulerUnlimitedWhenZero` |
+| B13 | 도구 호출 타임아웃이 120s 고정이라 설정 무시 | `TestCallAfterTimeoutStartsAFreshSession` |
+
 ## 7. 게이트 1 판정
 
 - 아키텍처 문서 작성: 완료

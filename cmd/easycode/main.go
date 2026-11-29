@@ -85,6 +85,7 @@ func main() {
 	var daemonAddr string
 	var effort string
 	var maxRounds int
+	var showStats bool
 
 	flag.StringVar(&prompt, "prompt", "", "task to give the coding agent")
 	flag.StringVar(&model, "model", os.Getenv("NIM_MODEL"), "NVIDIA NIM model ID")
@@ -92,6 +93,7 @@ func main() {
 	flag.StringVar(&root, "workspace", os.Getenv("EASYCODE_WORKSPACE"), "project workspace")
 	flag.BoolVar(&resume, "resume", false, "resume the saved task for this workspace")
 	flag.IntVar(&maxRounds, "max-rounds", 20, "maximum model rounds per invocation (1-200)")
+	flag.BoolVar(&showStats, "stats", false, "print model request timing after the run")
 	flag.BoolVar(&allowProjectExecution, "allow-project-execution", false, "allow Go tests/build to execute code from the workspace")
 	flag.BoolVar(&allowOverwrite, "allow-overwrite", false, "allow the agent to replace existing workspace files")
 	flag.StringVar(&session, "session", os.Getenv("EASYCODE_SESSION"), "named persistent task session (letters, digits, dot, dash, underscore)")
@@ -191,6 +193,14 @@ func main() {
 		fatal(err)
 	}
 	client := nim.NewClient(baseURL, apiKey, model)
+	// Timing is collected always and printed only on request: the numbers are
+	// the difference between "the model is slow" and "this client is waiting
+	// for a socket", and guessing at that has cost real hours.
+	stats := &nim.Stats{}
+	client.SetStats(stats)
+	if showStats {
+		defer printStats(stats)
+	}
 	engine := agent.New(client, ws, agent.Options{
 		MaxRounds:             maxRounds,
 		AllowProjectExecution: allowProjectExecution,
@@ -377,4 +387,36 @@ func flagValue(args []string, name, fallback string) string {
 		}
 	}
 	return fallback
+}
+
+// printStats writes the request timing summary. Each line names a phase this
+// client can actually observe; the provider's own queue is not among them.
+func printStats(s *nim.Stats) {
+	if s == nil || s.Requests == 0 {
+		fmt.Fprintln(os.Stderr, "\n[stats] no model requests were made")
+		return
+	}
+	out := os.Stderr
+	fmt.Fprintf(out, "\n[stats] %d requests", s.Requests)
+	if s.Failed > 0 {
+		fmt.Fprintf(out, ", %d failed", s.Failed)
+	}
+	if s.RateLimited > 0 {
+		fmt.Fprintf(out, ", %d rate limited", s.RateLimited)
+	}
+	if s.Retries > 0 {
+		fmt.Fprintf(out, ", %d retries", s.Retries)
+	}
+	fmt.Fprintln(out)
+	fmt.Fprintf(out, "[stats] wait to headers  median %s  mean %s\n",
+		nim.Median(s.Waits).Round(time.Millisecond), nim.Average(s.Waits).Round(time.Millisecond))
+	fmt.Fprintf(out, "[stats] headers to first token  median %s  mean %s\n",
+		nim.Median(s.Ttfts).Round(time.Millisecond), nim.Average(s.Ttfts).Round(time.Millisecond))
+	if s.Requests > 0 {
+		fmt.Fprintf(out, "[stats] generating  mean %s\n",
+			(s.GenerateTotal / time.Duration(s.Requests)).Round(time.Millisecond))
+		fmt.Fprintf(out, "[stats] total  mean %s\n",
+			(s.TotalTotal / time.Duration(s.Requests)).Round(time.Millisecond))
+	}
+	fmt.Fprintln(out, "[stats] the provider's internal queue is not observable from here and is not included")
 }

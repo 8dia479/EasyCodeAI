@@ -441,8 +441,6 @@ func TestBatchCostsOneModelRound(t *testing.T) {
 // runParallel itself: bounded concurrency, and every slot filled exactly once.
 func TestRunParallelRespectsTheLimit(t *testing.T) {
 	var live, peak int32
-	var mu sync.Mutex
-	_ = mu
 	exec := func(ctx context.Context, call nim.ToolCall) toolOutcome {
 		n := atomic.AddInt32(&live, 1)
 		for {
