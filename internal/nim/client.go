@@ -59,6 +59,9 @@ type Client struct {
 	// recorder and stats are the telemetry sinks; both are optional.
 	recorder func(RequestRecord)
 	stats    *Stats
+	// sched bounds how many requests this model may have in flight. Lazily
+	// created so a zero-value Client still works.
+	sched *scheduler
 }
 
 func NewClient(baseURL, apiKey, model string) *Client {
@@ -319,6 +322,19 @@ func (c *Client) Complete(ctx context.Context, messages []Message, tools []ToolS
 	}
 
 	tm := newTimer(c.model)
+
+	// Take a slot for this model before any bytes go out. Waiting here is
+	// cheaper than waiting inside the provider's queue with four retries.
+	c.ensureScheduler()
+	c.mu.Lock()
+	sched, model := c.sched, c.model
+	c.mu.Unlock()
+	release, err := sched.acquire(ctx, model)
+	if err != nil {
+		c.report(tm.finish(0, err))
+		return Message{}, err
+	}
+	defer release()
 
 	var lastErr error
 	for attempt := 0; attempt < maxEmptyRetries; attempt++ {
